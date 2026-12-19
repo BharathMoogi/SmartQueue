@@ -259,17 +259,23 @@ Not deployed yet. The project is configured for ₹0 free-tier deployment (e.g.,
 - **Key Findings:** Guests join with a required name and optional mobile number; `joinQueue` atomically increments `Queue.lastTicketSeq` via `findOneAndUpdate`, creates the `Ticket`, hashes a one-time `cancelToken` into `cancelTokenHash`, and returns the raw token once to be held in memory (`cancelTokenStore.js`).
 - **Developer Insight:** Partial unique indexes on `{ queueId, customerMobile }` and `{ queueId, customerId }` prevent duplicate active joins without blocking guests who omit mobile numbers.
 
+<img src="screenshots/code0/02-customer-joining-workflow.png" alt="Code0 Customer Queue-Joining Workflow Analysis" width="750" />
+
 ### 3. Real-Time Socket.IO Workflow Analysis
 - **Objective:** Inspect how Socket.IO rooms, event broadcasts, and frontend subscriptions stay synchronized with REST mutations.
 - **Areas & File Paths Explored:** `server/src/socket/index.js`, `server/src/services/queue.service.js`, `server/src/services/ticket.service.js`, `client/src/api/socket.js`, `client/src/hooks/useQueueSocket.js`.
 - **Key Findings:** Clients subscribe to `queue:<queueId>` rooms; `queue:join` validates ObjectId format and queue existence; services emit `queue:updated` with a public-safe snapshot only after DB writes succeed; `useQueueSocket` cleans up listeners and leaves the room on unmount.
 - **Developer Insight:** Using REST as the single source of truth and Socket.IO purely for invalidation/snapshot delivery keeps state consistent.
 
+<img src="screenshots/code0/03-socketio-workflow.png" alt="Code0 Real-Time Socket.IO Workflow Analysis" width="750" />
+
 ### 4. Authentication and Role-Based Access Control Analysis
 - **Objective:** Verify JWT handling, password storage, public registration boundaries, and backend/frontend RBAC enforcement.
 - **Areas & File Paths Explored:** `server/src/models/User.js`, `server/src/services/auth.service.js`, `server/src/middleware/auth.js`, `server/src/routes/queue.routes.js`, `server/src/routes/ticket.routes.js`, `client/src/context/AuthContext.jsx`, `client/src/components/ProtectedRoute.jsx`, `client/src/api/client.js`.
 - **Key Findings:** Passwords are hashed with `bcryptjs` (`passwordHash` has `select: false`); public registration hardcodes `role: 'customer'`; `authenticate` and `authorize(...)` enforce `staff`/`admin` permissions on the backend; Axios clears stored JWTs on `401` responses.
 - **Developer Insight:** Backend middleware remains the authoritative security boundary, with `ProtectedRoute` providing matching UX guards on the frontend.
+
+<img src="screenshots/code0/04-authentication-rbac.png" alt="Code0 Authentication and RBAC Analysis" width="750" />
 
 ### 5. Developer Experience and Maintainability Review
 - **Objective:** Identify structural improvements to strengthen reliability, testability, and long-term maintainability.
@@ -280,3 +286,7 @@ Not deployed yet. The project is configured for ₹0 free-tier deployment (e.g.,
   - **Medium:** Centralize queue snapshots and statistics (share one helper between `queue.service.js` and `socket/index.js` instead of duplicating `waitingCount` / `currentlyServing` queries).
   - **High:** Introduce frontend testing infrastructure (add Vitest + React Testing Library for critical customer, staff, and admin UI flows).
   - **Medium:** Centralize API contracts and role definitions (share route/role constants so frontend and backend stay aligned).
+
+<img src="screenshots/code0/05a-maintainability-findings.png" alt="Code0 Maintainability Findings" width="750" />
+
+<img src="screenshots/code0/05b-maintainability-recommendations.png" alt="Code0 Maintainability Recommendations" width="750" />

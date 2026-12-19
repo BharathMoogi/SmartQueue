@@ -241,4 +241,42 @@ Not deployed yet. The project is configured for ₹0 free-tier deployment (e.g.,
 ## AI-Assisted Development Experience
 
 - **Antigravity-Assisted Development:** SmartQueue was built incrementally across Phases 0–8 with architecture planning, atomic concurrency guards, RBAC middleware, Socket.IO real-time sync, React + Tailwind UI, automated tests, and security/edge-case reviews performed step-by-step.
-- **Code0 Activities:** No Code0 activities were performed during this session. When you perform any Code0 reviews or tasks separately, record only those genuine activities here (do not fabricate interactions or results).
+- **Code0 Activities:** Code0 was used for read-only repository exploration, workflow tracing, and developer experience analysis (documented below). Code0 did not modify, generate, test, or fix application code.
+
+---
+
+## Code0 Repository Exploration & Developer Experience Analysis
+
+### 1. Repository Architecture Exploration
+- **Objective:** Map the monorepo structure, separation of concerns, and entry points across backend and frontend.
+- **Areas & File Paths Explored:** `server/src/app.js`, `server/src/server.js`, `server/src/routes/`, `server/src/controllers/`, `server/src/services/`, `server/src/models/`, `client/src/App.jsx`, `client/src/pages/`, `client/src/api/`.
+- **Key Findings:** Clear separation between `app.js` (Express app factory) and `server.js` (HTTP + Socket.IO lifecycle), layered backend (`routes` → `middleware` → `controllers` → `services` → `models`), and modular React SPA pages.
+- **Developer Insight:** Keeping `app.js` independent of `server.js` makes Supertest integration testing straightforward without binding network ports.
+
+### 2. Customer Queue-Joining Workflow Analysis
+- **Objective:** Trace the end-to-end guest queue-joining flow from UI form submission to MongoDB persistence and cancellation token handling.
+- **Areas & File Paths Explored:** `client/src/pages/QueueDetailPage.jsx`, `client/src/pages/TicketTrackingPage.jsx`, `client/src/utils/cancelTokenStore.js`, `server/src/validators/queue.validator.js`, `server/src/services/ticket.service.js`, `server/src/models/Ticket.js`.
+- **Key Findings:** Guests join with a required name and optional mobile number; `joinQueue` atomically increments `Queue.lastTicketSeq` via `findOneAndUpdate`, creates the `Ticket`, hashes a one-time `cancelToken` into `cancelTokenHash`, and returns the raw token once to be held in memory (`cancelTokenStore.js`).
+- **Developer Insight:** Partial unique indexes on `{ queueId, customerMobile }` and `{ queueId, customerId }` prevent duplicate active joins without blocking guests who omit mobile numbers.
+
+### 3. Real-Time Socket.IO Workflow Analysis
+- **Objective:** Inspect how Socket.IO rooms, event broadcasts, and frontend subscriptions stay synchronized with REST mutations.
+- **Areas & File Paths Explored:** `server/src/socket/index.js`, `server/src/services/queue.service.js`, `server/src/services/ticket.service.js`, `client/src/api/socket.js`, `client/src/hooks/useQueueSocket.js`.
+- **Key Findings:** Clients subscribe to `queue:<queueId>` rooms; `queue:join` validates ObjectId format and queue existence; services emit `queue:updated` with a public-safe snapshot only after DB writes succeed; `useQueueSocket` cleans up listeners and leaves the room on unmount.
+- **Developer Insight:** Using REST as the single source of truth and Socket.IO purely for invalidation/snapshot delivery keeps state consistent.
+
+### 4. Authentication and Role-Based Access Control Analysis
+- **Objective:** Verify JWT handling, password storage, public registration boundaries, and backend/frontend RBAC enforcement.
+- **Areas & File Paths Explored:** `server/src/models/User.js`, `server/src/services/auth.service.js`, `server/src/middleware/auth.js`, `server/src/routes/queue.routes.js`, `server/src/routes/ticket.routes.js`, `client/src/context/AuthContext.jsx`, `client/src/components/ProtectedRoute.jsx`, `client/src/api/client.js`.
+- **Key Findings:** Passwords are hashed with `bcryptjs` (`passwordHash` has `select: false`); public registration hardcodes `role: 'customer'`; `authenticate` and `authorize(...)` enforce `staff`/`admin` permissions on the backend; Axios clears stored JWTs on `401` responses.
+- **Developer Insight:** Backend middleware remains the authoritative security boundary, with `ProtectedRoute` providing matching UX guards on the frontend.
+
+### 5. Developer Experience and Maintainability Review
+- **Objective:** Identify structural improvements to strengthen reliability, testability, and long-term maintainability.
+- **Areas & File Paths Explored:** `server/src/services/`, `server/src/socket/index.js`, `server/src/models/`, `client/src/api/`, `client/package.json`.
+- **Key Findings & Recommended Improvements:**
+  - **High:** Atomic ticket sequence allocation and creation (ensure sequence increment and ticket creation cannot drift if ticket insertion fails).
+  - **High:** Decouple business operations from Socket.IO (emit domain events or use an event bus rather than calling `emitQueueUpdated` directly inside service functions).
+  - **Medium:** Centralize queue snapshots and statistics (share one helper between `queue.service.js` and `socket/index.js` instead of duplicating `waitingCount` / `currentlyServing` queries).
+  - **High:** Introduce frontend testing infrastructure (add Vitest + React Testing Library for critical customer, staff, and admin UI flows).
+  - **Medium:** Centralize API contracts and role definitions (share route/role constants so frontend and backend stay aligned).

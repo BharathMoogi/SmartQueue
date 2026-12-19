@@ -1,0 +1,244 @@
+# SmartQueue
+
+A real-time virtual queue management system built with the MERN stack and Socket.IO. SmartQueue replaces physical waiting lines with digital tickets, live position tracking, estimated waiting times, and role-based staff/admin dashboards—built entirely with free, open-source tools (₹0 budget).
+
+---
+
+## Problem Statement & Solution
+
+**Problem:** Physical queues in clinics, banks, and service desks create crowding, uncertainty around wait times, and manual coordination overhead for staff.
+
+**Solution:** SmartQueue lets visitors join queues digitally as guests (no account required), receive a unique sequential ticket number, and track their live position and estimated wait time in real time. Staff and admins authenticate with JWT-based role permissions to call the next customer, complete or mark no-shows, pause/resume/close queues, and monitor operational metrics.
+
+---
+
+## Main Features
+
+- **Guest Customer Flow:** Browse open queues, view live waiting counts and currently serving tickets, join as a guest (name required, mobile optional), track ticket position and estimated wait time in real time, and cancel using a one-time in-memory cancellation token.
+- **Staff Console:** Select queues, view live waiting count and currently serving ticket, call the next customer, mark tickets as `completed` or `no_show`, and pause/resume queues.
+- **Admin Console:** Create new queues (name, description, prefix, average service time), monitor all queues, pause/resume/close queues (with confirmation before closing), and view operational metrics (`waiting`, `serving`, `completed`, `no_show`).
+- **Real-Time Sync:** Queue-specific Socket.IO rooms (`queue:<queueId>`) broadcast safe, minimal snapshots whenever tickets or queue states change.
+- **Concurrency & Security:** Atomic sequence generation, partial unique indexes (standalone MongoDB safe) ensuring at most one `serving` ticket per queue and preventing duplicate active joins, bcrypt password hashing, JWT authentication, and RBAC enforced on the backend.
+
+---
+
+## Technology Stack
+
+| Layer | Technology |
+| :--- | :--- |
+| **Database** | MongoDB Community (local) or MongoDB Atlas M0 (free tier) |
+| **Backend** | Node.js, Express, Mongoose, Socket.IO |
+| **Validation & Auth** | Zod, `jsonwebtoken`, `bcryptjs` |
+| **Frontend** | React, Vite, React Router, Tailwind CSS v4, Axios, `socket.io-client` |
+| **Testing** | Vitest, Supertest, `mongodb-memory-server` |
+
+---
+
+## Architecture Overview
+
+- **Monorepo Layout:** Separate `server/` (REST API + Socket.IO) and `client/` (React SPA) directories.
+- **Layered Backend:** `routes` → `middleware` (auth/RBAC/validation) → `controllers` → `services` (business logic & atomic MongoDB operations) → `models` (Mongoose schemas).
+- **REST as Source of Truth:** All mutations happen over REST endpoints and emit `queue:updated` via Socket.IO **only after** the database update succeeds.
+- **App Factory Pattern:** `server/src/app.js` exports the Express app separately from `server/src/server.js` (HTTP + Socket.IO entry point) for clean automated testing.
+
+---
+
+## Project Folder Structure
+
+```text
+SmartQueue/
+├── client/
+│   ├── .env.example
+│   ├── index.html
+│   ├── package.json
+│   ├── vite.config.js
+│   └── src/
+│       ├── api/            # Axios client, auth, queues, Socket.IO client
+│       ├── components/     # Layout, ProtectedRoute
+│       ├── context/        # AuthContext
+│       ├── hooks/          # useQueueSocket
+│       ├── pages/          # Home, Queues, QueueDetail, TicketTracking, Login, Register, StaffDashboard, AdminDashboard
+│       ├── utils/          # cancelTokenStore (in-memory only)
+│       ├── App.jsx
+│       ├── index.css
+│       └── main.jsx
+├── server/
+│   ├── .env.example
+│   ├── package.json
+│   ├── src/
+│   │   ├── config/         # env validation, MongoDB connection
+│   │   ├── controllers/    # auth, queue, ticket HTTP handlers
+│   │   ├── middleware/     # auth/RBAC, Zod validate, error handler
+│   │   ├── models/         # User, Queue, Ticket
+│   │   ├── routes/         # health, auth, queue, ticket
+│   │   ├── services/       # auth, queue, ticket business logic
+│   │   ├── socket/         # Socket.IO rooms & safe snapshot emitter
+│   │   ├── validators/     # Zod schemas
+│   │   ├── app.js
+│   │   └── server.js
+│   └── tests/              # health, auth, queue-ticket, socket integration tests
+├── .gitignore
+└── README.md
+```
+
+---
+
+## Prerequisites
+
+- **Node.js** v20+ (verified with `v24.15.0`)
+- **npm** v10+ (verified with `11.12.1`)
+- **Git** (verified with `2.54.0.windows.1`)
+- **MongoDB** (either local MongoDB Community Edition or a free MongoDB Atlas M0 cluster)
+
+---
+
+## Local Installation & Setup
+
+1. **Install dependencies:**
+   ```bash
+   npm --prefix server install
+   npm --prefix client install
+   ```
+
+2. **Configure environment variables:**
+   - Copy `server/.env.example` to `server/.env` and set `MONGODB_URI` and a strong random `JWT_SECRET`.
+   - Copy `client/.env.example` to `client/.env` (defaults point to `http://localhost:5000`).
+
+3. **Run the backend and frontend (two terminals):**
+   ```bash
+   # Terminal 1 — Backend (http://localhost:5000)
+   npm --prefix server run dev
+
+   # Terminal 2 — Frontend (http://localhost:5173)
+   npm --prefix client run dev
+   ```
+
+4. **Production build (frontend):**
+   ```bash
+   npm --prefix client run build
+   ```
+
+---
+
+## Environment Variable Configuration
+
+### Backend (`server/.env`)
+| Variable | Required | Default | Description |
+| :--- | :---: | :--- | :--- |
+| `PORT` | No | `5000` | HTTP server port |
+| `NODE_ENV` | No | `development` | `development`, `production`, or `test` |
+| `MONGODB_URI` | **Yes** | — | Local MongoDB or Atlas M0 connection string |
+| `JWT_SECRET` | **Yes** | — | Secret key used to sign/verify JWTs |
+| `JWT_EXPIRES_IN` | No | `7d` | JWT expiration duration |
+| `CLIENT_URL` | No | `http://localhost:5173` | Allowed CORS origin for REST & Socket.IO |
+
+### Frontend (`client/.env`)
+| Variable | Required | Default | Description |
+| :--- | :---: | :--- | :--- |
+| `VITE_API_URL` | No | `http://localhost:5000/api` | Backend REST API base URL |
+| `VITE_SOCKET_URL` | No | `http://localhost:5000` | Backend Socket.IO server URL |
+
+---
+
+## API Endpoint Overview
+
+| Method | Endpoint | Access | Purpose |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/health` | Public | Server health and DB status |
+| `POST` | `/api/auth/register` | Public | Register a `customer` account |
+| `POST` | `/api/auth/login` | Public | Log in and receive JWT |
+| `GET` | `/api/auth/me` | Authenticated | Get current user profile |
+| `GET` | `/api/queues` | Public | List queues with `waitingCount` & `currentlyServing` |
+| `GET` | `/api/queues/metrics` | `admin` | Aggregated ticket counts by status |
+| `GET` | `/api/queues/:id` | Public | Get queue details |
+| `POST` | `/api/queues` | `admin` | Create a queue |
+| `PATCH` | `/api/queues/:id/pause` | `staff`, `admin` | Pause an open queue |
+| `PATCH` | `/api/queues/:id/resume` | `staff`, `admin` | Resume a paused queue |
+| `PATCH` | `/api/queues/:id/close` | `admin` | Permanently close a queue |
+| `POST` | `/api/queues/:id/join` | Public / Optional JWT | Join an open queue (returns one-time `cancelToken` for guests) |
+| `POST` | `/api/queues/:id/call-next` | `staff`, `admin` | Atomically call the next waiting ticket |
+| `GET` | `/api/tickets/:id` | Public | Get safe ticket details |
+| `GET` | `/api/tickets/:id/position` | Public | Get position and estimated wait time |
+| `PATCH` | `/api/tickets/:id/cancel` | Owner / Guest token / Staff / Admin | Cancel a `waiting` ticket |
+| `PATCH` | `/api/tickets/:id/complete` | `staff`, `admin` | Mark a `serving` ticket as `completed` |
+| `PATCH` | `/api/tickets/:id/no-show` | `staff`, `admin` | Mark a `serving` ticket as `no_show` |
+
+---
+
+## Authentication & Role Permissions
+
+- **Guest Customers:** No registration required to join queues. Receive a one-time `cancelToken` on join, stored **in memory only** on the frontend and sent via the `x-cancel-token` header on cancellation.
+- **Registered Customers (`customer`):** Created via `POST /api/auth/register`. Public registration always assigns `customer` regardless of request payload.
+- **Staff (`staff`):** Can pause/resume queues, call next, complete tickets, and mark no-shows. Blocked (`403`) from creating/closing queues and admin metrics.
+- **Admins (`admin`):** Full queue management permissions including queue creation, closing, and viewing operational metrics.
+
+---
+
+## Database Models
+
+- **`User`**: `name`, normalized unique `email`, `passwordHash` (`select: false`), `role` (`customer` | `staff` | `admin`).
+- **`Queue`**: `name`, `description`, uppercase `prefix`, `status` (`open` | `paused` | `closed`), `avgServiceTimeSec`, `lastTicketSeq` (atomic counter), `createdBy` (ref `User`).
+- **`Ticket`**: `queueId` (ref `Queue`), `ticketNumber`, `seq`, `customerName`, optional `customerMobile`, optional `customerId` (ref `User`), `cancelTokenHash` (`select: false`), `status` (`waiting` | `serving` | `completed` | `cancelled` | `no_show`), `joinedAt`, `calledAt`, `completedAt`.
+  - Unique index `{ queueId, seq }` guarantees sequential non-duplicate ticket numbers.
+  - Partial unique index `{ queueId }` (`status: 'serving'`) enforces at most one serving ticket per queue.
+  - Partial unique indexes on `{ queueId, customerMobile }` and `{ queueId, customerId }` (`status ∈ ['waiting', 'serving']`) prevent duplicate active joins without blocking guests who omit mobile numbers.
+
+---
+
+## Real-Time Socket.IO Workflow
+
+- **Client → Server:** `queue:join` (`{ queueId }`) and `queue:leave` (`{ queueId }`). Both validate ObjectId format and queue existence.
+- **Server → Client:** `queue:updated` emitted to room `queue:<queueId>` with `{ event, queue, timestamp }`.
+- **Safety:** `queue` contains only public fields (`id`, `name`, `prefix`, `status`, `avgServiceTimeSec`, `waitingCount`, `currentlyServing`)—never `customerMobile`, `cancelToken`, `cancelTokenHash`, `customerId`, or `passwordHash`.
+
+---
+
+## Testing Instructions & Actual Results
+
+```bash
+npm --prefix server test
+```
+
+Latest verified results (two consecutive runs):
+- **Run 1:** `4 passed (4)` test files, **`24 passed (24)`** tests (`health.test.js`, `auth.test.js`, `queue-ticket.test.js`, `socket.test.js`).
+- **Run 2:** `4 passed (4)` test files, **`24 passed (24)`** tests.
+- **Frontend Production Build (`npm --prefix client run build`):** Passed cleanly (`129 modules transformed`).
+
+---
+
+## Screenshots
+
+### Landing Page
+![SmartQueue Landing Page](./screenshots/Screenshot%202026-12-19%20112627.png)
+
+### Public Queues Listing
+![SmartQueue Queues Listing](./screenshots/Screenshot%202026-12-19%20112706.png)
+
+### Live Ticket Tracking
+![SmartQueue Live Ticket Tracking](./screenshots/Screenshot%202026-12-19%20112723.png)
+
+### Staff / Admin Console
+![SmartQueue Staff and Admin Console](./screenshots/Screenshot%202026-12-19%20112746.png)
+
+---
+
+## Demo Deployment
+
+Not deployed yet. The project is configured for ₹0 free-tier deployment (e.g., Vercel/Netlify for `client/`, Render/Koyeb for `server/`, and MongoDB Atlas M0 for the database) when ready.
+
+---
+
+## Known Limitations
+
+- **Per-staff queue assignment** is not implemented yet; any `staff` user can operate any queue.
+- **Guest cancellation token persistence:** Intentionally kept in memory only, so refreshing the browser tab on `/tickets/:ticketId` clears the guest's cancellation token.
+- **Socket.IO scaling:** Uses the default in-memory adapter (suitable for a single server instance).
+- **Frontend automated tests:** Not yet configured (only backend integration tests and frontend production build verification are currently set up).
+- **Mongoose warning:** `{ new: true }` in `findOneAndUpdate()` logs a deprecation warning in favor of `{ returnDocument: 'after' }`.
+
+---
+
+## AI-Assisted Development Experience
+
+- **Antigravity-Assisted Development:** SmartQueue was built incrementally across Phases 0–8 with architecture planning, atomic concurrency guards, RBAC middleware, Socket.IO real-time sync, React + Tailwind UI, automated tests, and security/edge-case reviews performed step-by-step.
+- **Code0 Activities:** No Code0 activities were performed during this session. When you perform any Code0 reviews or tasks separately, record only those genuine activities here (do not fabricate interactions or results).

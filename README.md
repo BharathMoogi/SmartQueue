@@ -209,16 +209,16 @@ Latest verified results (two consecutive runs):
 ## Screenshots
 
 ### Landing Page
-![SmartQueue Landing Page](./screenshots/Screenshot%202026-12-19%20112627.png)
+<img src="screenshots/Screenshot%202026-12-19%20112627.png" alt="SmartQueue Landing Page" width="750" />
 
-### Public Queues Listing
-![SmartQueue Queues Listing](./screenshots/Screenshot%202026-12-19%20112706.png)
+### Available Queues
+<img src="screenshots/Screenshot%202026-12-19%20112706.png" alt="SmartQueue Available Queues" width="750" />
 
-### Live Ticket Tracking
-![SmartQueue Live Ticket Tracking](./screenshots/Screenshot%202026-12-19%20112723.png)
+### Customer Ticket Tracking
+<img src="screenshots/Screenshot%202026-12-19%20112723.png" alt="SmartQueue Customer Ticket Tracking" width="750" />
 
 ### Staff / Admin Console
-![SmartQueue Staff and Admin Console](./screenshots/Screenshot%202026-12-19%20112746.png)
+<img src="screenshots/Screenshot%202026-12-19%20112746.png" alt="SmartQueue Staff and Admin Console" width="750" />
 
 ---
 

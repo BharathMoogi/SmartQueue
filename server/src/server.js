@@ -24,8 +24,8 @@ async function startServer() {
   const httpServer = http.createServer(app);
   initSocket(httpServer, { clientUrl: env.clientUrl });
 
-  httpServer.listen(env.port, () => {
-    console.log(`SmartQueue server running in ${env.nodeEnv} mode on http://localhost:${env.port}`);
+  httpServer.listen(env.port, '0.0.0.0', () => {
+    console.log(`SmartQueue server running in ${env.nodeEnv} mode on http://0.0.0.0:${env.port}`);
   });
 
   const shutdown = async (signal) => {
